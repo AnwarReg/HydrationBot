@@ -1,128 +1,77 @@
 import json
 import urllib.request
 import urllib.parse
-import os
-import random
 import datetime
-import time
+import random
 
 # --- CONFIGURATION ---
-# Note: SIMPLEPUSH_KEY is retrieved from environment variables in Lambda.
-SIMPLEPUSH_URL = "https://api.simplepush.io/send"
+# Replace 'sunshine-water' with the exact name she subscribed to in ntfy
+TOPIC_NAME = "sunshine-water"
+NTFY_URL = f"https://ntfy.sh/{TOPIC_NAME}"
 
-# --- MESSAGES (The Cuteness Engine) ---
+# --- MESSAGES (The Banter & Love Engine) ---
 MESSAGES = [
-    "if (thirst == True) { drink(water); } 💧",
-    "Solving for dH/dt: Your hydration levels are dropping! Stabilize system now. 📉 -> 📈",
-    "Optimization Alert: RAM (Random Access Moisture) levels critical. ⚠️",
-    "404: Hydration Not Found. Please refresh your session. 🔄",
-    "Warning: Low hydraulic pressure detected in user system. Refill required. 🚰",
-    "Your brain is running on O(1) hydration. Let's get it to O(n) flow! 🧠💦",
-    "Garbage Collection triggered: clear out toxins with a glass of water! 🗑️🌊",
-    "Hydration is the new encryption: secure your health with 256-bit H2O. 🔒💧",
-    "git commit -m 'Drank water' 🚀",
-    "while(alive) { drink_water(); } ICPSR (Infinity Loop of refreshing) ♾️",
-    "System Update: H2O patch available. Install now? [Yes] 📥",
-    "Are you a TCP packet? Because I'm acknowledging your need for water. SYN-ACK 🌊",
-    "Refactoring body composition... 60% water required. 💧",
-    "Stack Overflow? No, Stack Underflow! Pour more water. 🥛",
-    "Sudo drink water. 🐳"
+    "Drink your water. Don't make me come over there and coach your hydration. 🥊",
+    "You're dehydrated. Your brain is lagging. Fix it. Now. 💧",
+    "Hydrate or diedrate. (Just kidding, but seriously, drink up). 💀🥤",
+    "If you have time to check this notification, you have time to take a sip. Move! 🏃‍♀️",
+    "Stop being stubborn and drink some water. It’s literally one job. 🙄💦",
+    "Just a reminder that I love you... and your kidneys do too. ❤️",
+    "Thinking of you! Take a water break for me? 🥰",
+    "Stay hydrated, beautiful. I need you at 100% for later. ✨",
+    "A quick sip for a quick smile. Miss you! 💋",
+    "Water check, Mrs. Meyer! Do it for me. 🥰",
+    "Hydration Protocol: Activated. Step 1: Drink. Step 2: Smile. 😊"
 ]
 
-def get_random_message():
-    return random.choice(MESSAGES)
-
 def get_eastern_time():
-    """
-    Returns the current time in US/Eastern (EST/EDT).
-    AWS Lambda runs in UTC, so we subtract 5 hours (standard) or 4 (DST).
-    For simplicity and robustness without external libs like pytz, we will use a fixed offset of -5 (EST).
-    If strict daylight savings accuracy is needed, we can implement more complex logic, 
-    but -5 is generally sufficient for 8am-7pm windows.
-    """
-    # UTC time
+    # AWS Lambda runs in UTC. EST is UTC-5.
     utc_now = datetime.datetime.utcnow()
-    
-    # Simple EST offset (UTC-5)
-    # Note: This doesn't account for DST (EDT is UTC-4). 
-    # To be safe for the 8am-7pm window, we can assume UTC-5. 
-    # 8am EST is 13:00 UTC. 8am EDT is 12:00 UTC.
-    # 7pm EST is 00:00 UTC (next day). 7pm EDT is 23:00 UTC.
-    
     est_offset = datetime.timedelta(hours=-5)
-    eastern_time = utc_now + est_offset
-    return eastern_time
+    return utc_now + est_offset
 
-def send_notification(key):
-    message = get_random_message()
+def send_notification():
+    message = random.choice(MESSAGES)
     
-    # Construct payload
-    payload = {
-        "key": key,
-        "title": "Hydration Protocol 💧",
-        "msg": message,
-        "actions": ["Done! 💧", "Busy! 🏃‍♀️"]
-    }
+    # We encode the body as utf-8. 
+    # ntfy handles the emojis in the body perfectly.
+    data = message.encode('utf-8')
     
-    # Encode payload
-    data = json.dumps(payload).encode('utf-8')
+    # We use ntfy 'Tags' for emojis in the title to avoid Header Encoding errors.
+    # 'droplet' becomes 💧 and 'heart' becomes ❤️ automatically.
+    req = urllib.request.Request(
+        NTFY_URL, 
+        data=data, 
+        method='POST'
+    )
     
-    # Create request
-    req = urllib.request.Request(SIMPLEPUSH_URL, data=data, headers={'Content-Type': 'application/json'})
+    req.add_header("Title", "Hydration Protocol")
+    req.add_header("Tags", "droplet,heart")
+    req.add_header("Priority", "4")
     
     try:
         with urllib.request.urlopen(req) as response:
-            response_body = response.read().decode('utf-8')
-            print(f"Notification sent! Response: {response_body}")
+            print(f"✅ ntfy sent! Message: {message}")
             return True
-    except urllib.error.URLError as e:
-        print(f"Error sending notification: {e}")
+    except Exception as e:
+        print(f"❌ Error sending to ntfy: {e}")
         return False
 
 def lambda_handler(event, context):
-    print("💧 Hydro-Hottie Lambda Triggered 💧")
+    print("💧 Liquid Love Lambda Triggered 💧")
     
-    # 1. Get Environment Variable
-    simplepush_key = os.environ.get('SIMPLEPUSH_KEY')
-    if not simplepush_key:
-        print("ERROR: SIMPLEPUSH_KEY environment variable not set.")
-        return {
-            'statusCode': 500,
-            'body': json.dumps('Missing SIMPLEPUSH_KEY')
-        }
-
-    # 2. Check Time Window (US/Eastern)
     eastern_time = get_eastern_time()
     current_hour = eastern_time.hour
     print(f"Current Eastern Time: {eastern_time}")
     
-    # Window: 8:00 AM to 8:00 PM EST (20:00)
-    # Cron Schedule: cron(0 13-01/2 * * ? *)
-    # 13 UTC = 8 AM EST
-    # 01 UTC = 8 PM EST
-    
-    if 8 <= current_hour <= 20:
-        print(f"Time is within active window (8 AM - 8 PM). Sending hydration check...")
-        success = send_notification(simplepush_key)
+    # --- TESTING MODE ---
+    # Change back to 'if 8 <= current_hour <= 20:' after testing!
+    if True: 
+        success = send_notification()
         if success:
-             return {
-                'statusCode': 200,
-                'body': json.dumps('Hydration reminder sent!')
-            }
+            return {'statusCode': 200, 'body': 'Notification sent!'}
         else:
-            return {
-                'statusCode': 500,
-                'body': json.dumps('Failed to send notification via Simplepush')
-            }
+            return {'statusCode': 500, 'body': 'Failed to send to ntfy'}
     else:
-        print("Outside active hours. No hydration needed.")
-        return {
-            'statusCode': 200,
-            'body': json.dumps('Outside active hours. No action taken.')
-        }
-
-if __name__ == "__main__":
-    # Local Test Run
-    # Set a dummy key for testing or use a real one if you have it exported
-    os.environ['SIMPLEPUSH_KEY'] = 'TEST_KEY' 
-    lambda_handler(None, None)
+        print("🌙 Outside active hours. No action taken.")
+        return {'statusCode': 200, 'body': 'Outside active hours.'}
